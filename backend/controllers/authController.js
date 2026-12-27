@@ -1,7 +1,6 @@
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
-import User from "../models/user.js";
-
+import User from "../models/User.js";
 // Send a token plus safe user details (never the hash)
 const sendAuth = (res, status, user) => {
   const token = jwt.sign({ id: user._id, username: user.username }, process.env.JWT_SECRET, { expiresIn: "7d" });
