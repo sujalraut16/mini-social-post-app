@@ -1,55 +1,114 @@
-# Prowider mini lead distribution (Next.js + PostgreSQL)
+# Mini Social Post App
 
-Live demo: ADD-LINK-HERE
-Repository: ADD-LINK-HERE
+A small social feed where users sign up, share text or image posts, and like and comment on each other’s posts. Built for the 3W Business Full Stack Internship, Round 1, with a UI inspired by the TaskPlanet Social page.
 
-Pages: `/request-service`, `/dashboard`, `/test-tools` (needs the admin key).
+## Live demo
 
-## Setup
-Requires Node.js 20.9 or later.
-1. Create a PostgreSQL database (e.g. Neon).
-2. Copy `.env.example` to `.env` and fill in:
-   - `DATABASE_URL`: PostgreSQL connection string
-   - `WEBHOOK_SECRET`: long random string used to sign webhooks
-   - `ADMIN_KEY`: long random string that protects the test tools
-3. `npm install && npm run db:setup && npm run dev`
+- App: https://mini-social-post-app-mu.vercel.app
+- API health check: https://mini-social-post-app-6p3z.onrender.com/api/health
 
-## Deploy (Vercel)
-Push to GitHub, import in Vercel, add the three env variables, deploy. Run `db:setup` once against the same database.
+The backend runs on Render’s free plan, so the first request can take up to a minute.
+
+## Features
+
+- Signup and login with email and password (bcrypt hashing, JWT sessions of 7 days)
+- Posts with text, an image, or both, with image preview and removal
+- Images up to 5 MB (JPG, PNG, WEBP, GIF), stored on Cloudinary
+- Public feed, newest first, 10 posts per page with “Load more”
+- Like and unlike, one like per user
+- Comments with username and time
+- Responsive layout built with Material UI
+
+## Tech stack
+
+| Part | Technology |
+|---|---|
+| Frontend | React, Vite, Material UI, React Router, Axios |
+| Backend | Node.js, Express, Multer |
+| Database | MongoDB Atlas, Mongoose |
+| Hosting | Vercel (frontend), Render (backend) |
+
+## Project structure
+
+```
+frontend/src/
+  pages/         Login/signup and feed
+  components/    Create post and post card
+  api.js         API client that attaches the login token
+backend/
+  models/        User and Post schemas
+  controllers/   Request logic
+  routes/        API endpoints
+  middleware/    JWT check
+  server.js      App entry point
+```
+
+## Database
+
+Only two collections are used.
+
+**users:** `username`, `email`, `passwordHash`, timestamps
+
+**posts:** `userId`, `username`, `text`, `imageUrl`, `likes[]` (`userId`, `username`), `comments[]` (`userId`, `username`, `text`, `createdAt`), timestamps
+
+Likes and comments are embedded in the post, so the feed needs one query. A like is added only if the user is not already in the list.
 
 ## API
-- `POST /api/leads` {name,mobile,city,service,description}: 201, 400, or 409 duplicate
-- `GET /api/dashboard?q=&service=&page=`
-- `POST /api/subscribe` {providerId}: creates a pending payment
-- `POST /api/webhook/payment-success` {eventId,paymentId,status: success|failed}, header `x-signature` = HMAC-SHA256 of raw body
-- `POST /api/admin` (header `x-admin-key`): test panel actions
 
-## Database design
-| Table | Stores |
-|---|---|
-| services, providers, provider_services | The 3 services, 8 providers, quota use and who offers what |
-| rules | Mandatory providers, rotation pool and last pick per service |
-| leads | Enquiries, unique on (mobile, service_id), with status and pending reason |
-| assignments | Lead to provider, unique per pair, with notification status |
-| payments | Subscription payments: pending, success or failed |
-| payment_events | Webhook history, one row per event_id |
+| Method | Endpoint | Login needed | Purpose |
+|---|---|---|---|
+| GET | `/api/health` | No | Server status |
+| POST | `/api/auth/register` | No | Create account |
+| POST | `/api/auth/login` | No | Log in |
+| GET | `/api/auth/me` | Yes | Current user |
+| GET | `/api/posts?page=1` | No | Feed |
+| POST | `/api/posts` | Yes | Create post (`text`, `image`) |
+| POST | `/api/posts/:id/like` | Yes | Like |
+| DELETE | `/api/posts/:id/like` | Yes | Unlike |
+| POST | `/api/posts/:id/comments` | Yes | Add comment |
 
-Quota usage counts per calendar month (Asia/Kolkata).
+Protected requests send `Authorization: Bearer <token>`.
 
-## Allocation
-Mandatory providers come first. Remaining slots rotate through the pool, starting after the last pick (stored in `rules`), skipping inactive or full providers. If three cannot be assigned, the lead stays pending with a reason.
+## Run locally
 
-## Concurrency
-Lead creation and allocation run in one transaction holding a Postgres advisory lock, so allocations happen one at a time. Unique(mobile,service_id) blocks duplicates, the assignments primary key blocks repeat assignment, and a check constraint caps usage at 10. Trade-off: throughput is limited by the single lock.
+You need Node.js 20.19+ or 22.12+, a MongoDB Atlas cluster and a Cloudinary account.
 
-## Webhook security
-Signature is verified in constant time. event_id is a primary key, so repeats are ignored. A completed payment cannot reset the quota again.
+```bash
+git clone https://github.com/sujalraut16/mini-social-post-app.git
+cd mini-social-post-app
+```
 
-## Failed notifications
-The lead and assignments are committed before notification. A failure is recorded on the assignment. "Retry failed" resends unsent notifications without creating new assignments, and also retries pending allocations.
+**Backend:** copy `backend/.env.example` to `backend/.env` and fill it in.
 
-## How to test
-Open `/test-tools`, enter the admin key, then use the buttons to generate 1, 10 or 20 leads, simulate payments, duplicate and invalid webhooks, view quotas, pending leads, payment history and failed notifications, and retry.
+```bash
+cd backend
+npm install
+npm run dev
+```
 
-## Limitations
-Email is simulated. Dashboard uses 3 second polling and is public, as the assignment's common testing view.
+**Frontend:** in a second terminal, copy `frontend/.env.example` to `frontend/.env`.
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open http://localhost:5173.
+
+## Environment variables
+
+| File | Variable | Purpose |
+|---|---|---|
+| backend | `PORT` | Local port (5000) |
+| backend | `MONGODB_URI` | Atlas connection string |
+| backend | `JWT_SECRET` | Signs login tokens |
+| backend | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Image uploads |
+| frontend | `VITE_API_URL` | API address, ending in `/api` |
+
+## Possible improvements
+
+- Edit and delete posts
+- Automated tests
+- Restrict CORS to the frontend domain
+- Rate limiting on login and signup
